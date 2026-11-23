@@ -1,0 +1,915 @@
+---
+title: "Varianciaelemzés (ANOVA)"
+subtitle: "Csoportátlagok összehasonlítása · BA szociológia"
+lang: hu
+format:
+  revealjs:
+    theme: simple
+    slide-number: c/t
+    slide-level: 2
+    width: 1600
+    height: 900
+    center: false
+    transition: fade
+    code-overflow: wrap
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+library(ggplot2)
+options(OutDec = ",")
+set.seed(20261123)
+theme_set(theme_minimal(base_size = 18) +
+            theme(panel.grid.minor = element_blank(),
+                  plot.title = element_text(face = "bold")))
+
+fmt <- function(x, d = 2) format(round(x, d), nsmall = d, decimal.mark = ",")
+fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", format(round(p, 3), nsmall = 3, decimal.mark = ","))
+
+# Szimulált főpélda: politikai bizalom (0-10) lakóhely típusa szerint
+szint <- c("Főváros", "Megyei jogú város", "Egyéb város", "Község")
+n_j   <- c(60, 70, 80, 90)
+mu_j  <- c(5.6, 5.2, 4.8, 4.4)
+sd_j  <- c(2.0, 2.0, 2.1, 2.2)
+d <- data.frame(
+  lakohely = factor(rep(szint, n_j), levels = szint),
+  bizalom  = unlist(Map(function(n, m, s) rnorm(n, m, s), n_j, mu_j, sd_j))
+)
+d$bizalom <- pmin(10, pmax(0, round(d$bizalom, 1)))
+fit  <- aov(bizalom ~ lakohely, data = d)
+fit_lm <- lm(bizalom ~ lakohely, data = d)
+an   <- anova(fit_lm)
+k    <- nlevels(d$lakohely); N <- nrow(d)
+ssb  <- an$`Sum Sq`[1]; ssw <- an$`Sum Sq`[2]; sst <- ssb + ssw
+msb  <- an$`Mean Sq`[1]; msw <- an$`Mean Sq`[2]
+Fobs <- an$`F value`[1]; pobs <- an$`Pr(>F)`[1]
+eta2 <- ssb / sst
+omega2 <- (ssb - (k - 1) * msw) / (sst + msw)
+cohen_f <- sqrt(eta2 / (1 - eta2))
+
+anova_tbl <- function(m) {
+  a <- anova(m)
+  data.frame(Forrás = c(rownames(a)[-nrow(a)], "Reziduális (csoporton belüli)"),
+             SS = a$`Sum Sq`, df = a$Df, MS = a$`Mean Sq`,
+             F = c(a$`F value`[-nrow(a)], NA), p = c(a$`Pr(>F)`[-nrow(a)], NA))
+}
+show_anova <- function(m) {
+  t <- anova_tbl(m)
+  t$SS <- fmt(t$SS, 2); t$MS <- fmt(t$MS, 3)
+  t$F <- ifelse(is.na(t$F), "", fmt(t$F, 2))
+  t$p <- ifelse(is.na(t$p), "", fmt_p(t$p))
+  knitr::kable(t, align = "lrrrrr")
+}
+
+# Kézi példa
+kez <- data.frame(csoport = factor(rep(c("A", "B", "C"), each = 4)),
+                  y = c(4, 5, 6, 5, 6, 7, 8, 7, 8, 9, 10, 9))
+kez_fit <- lm(y ~ csoport, data = kez)
+```
+
+# Bevezetés
+
+## Hol tartunk a kurzuson?
+
+| Kérdés | Változók | Eljárás |
+|:--|:--|:--|
+| Két kategorikus változó kapcsolata | Kategorikus + kategorikus | $\chi^2$-próba |
+| Két mennyiségi változó kapcsolata | Mennyiségi + mennyiségi | Korreláció, OLS |
+| **Több csoport átlagának összehasonlítása** | **Mennyiségi kimenet + kategorikus csoportosítás** | **ANOVA** |
+
+Az utolsó alkalmakon a kategorikus magyarázó változót és a mennyiségi kimenetet összekapcsoló eljárást tekintjük át, majd megmutatjuk a regressziós kapcsolatát.
+
+## Tanulási célok
+
+Az alkalmak végére Ön képes lesz:
+
+- eldönteni, mikor megfelelő az egyutas ANOVA;
+- felírni a hipotéziseket és értelmezni az $F$-próbát;
+- értelmezni az ANOVA-táblát, kézzel is kiszámítani a négyzetösszegeket;
+- ellenőrizni a feltételeket, és kezelni a megsértésüket (Welch, Kruskal–Wallis);
+- utólagos összehasonlításokat és kontrasztokat végezni a többszörös tesztelés kezelésével;
+- hatásnagyságot számolni és értelmezni;
+- felismerni a kétszempontú ANOVA főhatását és interakcióját;
+- a kapcsolatot a regresszióval tisztán látni, az eredményt pontosan közölni.
+
+## Javasolt felosztás
+
+| Alkalom | Tartalom |
+|:--|:--|
+| 1 | Logika, négyzetösszeg-felbontás, $F$-próba, kézi példa |
+| 2 | Feltételek, diagnosztika, hatásnagyság, Welch és Kruskal–Wallis |
+| 3 | Utólagos próbák, kontrasztok, teljesítmény, kétszempontú ANOVA, ANOVA mint regresszió, közlés |
+
+A diasor ennél több anyagot tartalmaz; a *kitekintés* jelzésű diák elhagyhatók.
+
+## Visszatérő szociológiai példa
+
+Kérdés: eltér-e a **politikai bizalom** átlagos szintje a lakóhely típusa szerint?
+
+| Változó | Szerep | Skála |
+|:--|:--|:--|
+| Politikai bizalom (0–10) | Kimenet | Mennyiségi (pontszám) |
+| Lakóhely típusa | Csoportosító tényező | Nominális, $k=4$ szint |
+
+Minden adat **szimulált**: a minta és az ábrák szemléltető jellegűek, nem valódi felmérési eredmények.
+
+## Először az adatokat nézze meg
+
+```{r}
+#| fig-width: 11
+#| fig-height: 5.2
+ggplot(d, aes(lakohely, bizalom, fill = lakohely)) +
+  geom_boxplot(alpha = .35, outlier.shape = NA, show.legend = FALSE) +
+  geom_jitter(width = .15, alpha = .35, size = 1.4, color = "grey25") +
+  stat_summary(fun = mean, geom = "point", shape = 23, size = 4, fill = "#b2182b", color = "black") +
+  labs(x = "Lakóhely típusa", y = "Politikai bizalom (0–10)",
+       caption = "Piros rombusz: csoportátlag. Szimulált adatok.")
+```
+
+Nézze meg a csoportok helyzetét, szóródását, a kiugró eseteket és a csoportméreteket.
+
+## Leíró statisztikák
+
+```{r}
+desc <- do.call(rbind, lapply(split(d$bizalom, d$lakohely), function(x)
+  data.frame(n = length(x), Átlag = fmt(mean(x)), Szórás = fmt(sd(x)),
+             Medián = fmt(median(x)), Min = fmt(min(x), 1), Max = fmt(max(x), 1))))
+desc <- cbind(Csoport = rownames(desc), desc)
+rownames(desc) <- NULL
+knitr::kable(desc, align = "lrrrrrr")
+```
+
+Az átlagok különbsége **mintabeli** leírás. A következtetéses kérdés: a populációs átlagok is különböznek-e?
+
+# A logika
+
+## Miért nem sok $t$-próba?
+
+$k$ csoportnál páronként $m=\binom{k}{2}$ összehasonlítás lehetséges. Ha mindegyiket $\alpha=0{,}05$ szinten végezzük, és mindegyik nullhipotézis igaz (független próbákat közelítve):
+
+$$P(\text{legalább egy hamis riasztás})=1-(1-\alpha)^m.$$
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.3
+kk <- 2:10
+fw <- data.frame(k = kk, m = choose(kk, 2))
+fw$p <- 1 - 0.95^fw$m
+ggplot(fw, aes(k, p)) + geom_line(color = "#2166ac", linewidth = 1) + geom_point(size = 3, color = "#2166ac") +
+  geom_hline(yintercept = .05, linetype = "dashed", color = "#b2182b") +
+  scale_x_continuous(breaks = kk) + scale_y_continuous(labels = scales::percent_format(decimal.mark = ",")) +
+  labs(x = "Csoportok száma (k)", y = "Legalább egy elsőfajú hiba valószínűsége")
+```
+
+A páronkénti próbák nem függetlenek, ezért ez közelítés; az irány azonban helyes.
+
+## A nullhipotézis és az alternatíva
+
+$$H_0:\ \mu_1=\mu_2=\dots=\mu_k,$$
+$$H_1:\ \text{legalább két populációs átlag különbözik}.$$
+
+- Az $F$-próba **omnibusz**, vagyis egyetlen közös kérdésre válaszol.
+- Az $H_1$ nem azt mondja, hogy minden csoport különbözik.
+- Elutasítás esetén még nem tudjuk, *mely* csoportok térnek el: ehhez utólagos próbák kellenek.
+- Két csoportnál az egyutas ANOVA és a kétmintás (pooled) $t$-próba egyenértékű: $F=t^2$.
+
+## Az alapötlet: két forrás szerinti szóródás
+
+Az egyes értékek eltérnek a **főátlagtól**. Ez az eltérés két részre bontható:
+
+$$y_{ij}-\bar y=(\bar y_j-\bar y)+(y_{ij}-\bar y_j).$$
+
+- $\bar y_j-\bar y$: a csoportátlag eltérése a főátlagtól (**csoportok közötti** rész).
+- $y_{ij}-\bar y_j$: az egyén eltérése a saját csoportátlagától (**csoporton belüli** rész).
+
+Ha a csoportok közötti szóródás nagy a csoporton belülihez képest, a csoportátlagok különbsége nehezen magyarázható csupán a véletlen mintavételi ingadozással.
+
+## Ugyanazok az átlagok, más bizonyíték
+
+```{r}
+#| fig-width: 11
+#| fig-height: 4.8
+sim <- function(sdv, label) {
+  g <- factor(rep(c("A", "B", "C"), each = 30))
+  y <- rnorm(90, rep(c(4, 5, 6), each = 30), sdv)
+  m <- lm(y ~ g); a <- anova(m)
+  data.frame(g = g, y = y, panel = sprintf("%s: F = %s", label, fmt(a$`F value`[1], 1)))
+}
+set.seed(11)
+pd <- rbind(sim(0.6, "Kicsi belső szóródás"), sim(2.5, "Nagy belső szóródás"))
+ggplot(pd, aes(g, y, color = g)) + geom_jitter(width = .15, alpha = .6, show.legend = FALSE) +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 5, color = "black") +
+  facet_wrap(~panel) + labs(x = "Csoport", y = "Kimenet")
+```
+
+A populációs átlagok mindkét panelen azonosak. A csoporton belüli szóródás határozza meg, mennyire jól elkülönülnek a csoportok.
+
+## A négyzetösszeg-felbontás
+
+Legyen $n_j$ a $j$-edik csoport létszáma, $N=\sum_j n_j$.
+
+$$SST=\sum_{j=1}^{k}\sum_{i=1}^{n_j}(y_{ij}-\bar y)^2$$
+$$SSB=\sum_{j=1}^{k}n_j(\bar y_j-\bar y)^2,\qquad
+SSW=\sum_{j=1}^{k}\sum_{i=1}^{n_j}(y_{ij}-\bar y_j)^2$$
+
+$$SST=SSB+SSW.$$
+
+- $SSB$: csoportok közötti négyzetösszeg (néhol $SS_{\text{csoport}}$).
+- $SSW$: csoporton belüli (reziduális) négyzetösszeg.
+- A felbontás **konstanst tartalmazó** modellnél érvényes.
+
+## Szabadságfokok és átlagos négyzetösszegek
+
+$$df_B=k-1,\qquad df_W=N-k,\qquad df_T=N-1.$$
+
+$$MSB=\frac{SSB}{k-1},\qquad MSW=\frac{SSW}{N-k}.$$
+
+$$F=\frac{MSB}{MSW},\qquad F\sim F(k-1,\,N-k)\ \text{ha }H_0\text{ igaz és a feltételek teljesülnek.}$$
+
+- $MSW$ a közös populációs hibavariancia becslése.
+- $H_0$ mellett $MSB$ is ugyanezt a varianciát becsli, ezért $F$ értéke általában 1 körül van.
+- Nagy $F$ érték a nullhipotézis ellen szól: a próba **jobb oldali**.
+
+## ANOVA-tábla elvi szerkezete
+
+| Forrás | $SS$ | $df$ | $MS$ | $F$ |
+|:--|:--|:--|:--|:--|
+| Csoportok között | $SSB$ | $k-1$ | $SSB/(k-1)$ | $MSB/MSW$ |
+| Csoporton belül | $SSW$ | $N-k$ | $SSW/(N-k)$ | |
+| Összesen | $SST$ | $N-1$ | | |
+
+A statisztikai programok az „Összesen” sort nem mindig jelenítik meg; a diasor R-kimenetében sem szerepel külön.
+
+# Kézi példa
+
+## Kis adathalmaz: három csoport
+
+```{r}
+w <- data.frame(`Megfigyelés` = 1:4,
+                A = kez$y[kez$csoport == "A"],
+                B = kez$y[kez$csoport == "B"],
+                C = kez$y[kez$csoport == "C"], check.names = FALSE)
+knitr::kable(w, align = "cccc")
+```
+
+$k=3$, $n_j=4$, $N=12$. Csoportátlagok: $\bar y_A=5$, $\bar y_B=7$, $\bar y_C=9$. Főátlag: $\bar y=7$.
+
+## Négyzetösszegek kézzel
+
+$$SSB=4(5-7)^2+4(7-7)^2+4(9-7)^2=32.$$
+
+Csoporton belül:
+
+$$SS_A=(4-5)^2+(5-5)^2+(6-5)^2+(5-5)^2=2,$$
+
+és hasonlóan $SS_B=2$, $SS_C=2$. Tehát:
+
+$$SSW=2+2+2=6,\qquad SST=32+6=38.$$
+
+Szabadságfokok: $df_B=2$, $df_W=9$.
+
+$$MSB=\frac{32}{2}=16,\qquad MSW=\frac{6}{9}\approx0{,}667,\qquad F=\frac{16}{0{,}667}=24.$$
+
+## A kézi példa ANOVA-táblája
+
+```{r}
+show_anova(kez_fit)
+```
+
+A kritikus érték $\alpha=0{,}05$ mellett kb. $F_{0{,}05}(2;9)\approx4{,}26$. Mivel $24>4{,}26$, elutasítjuk $H_0$-t.
+
+## Az $F$-eloszlás és a döntés
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.8
+xx <- seq(0, 30, length.out = 600)
+fd <- data.frame(x = xx, y = df(xx, 2, 9))
+crit <- qf(.95, 2, 9)
+ggplot(fd, aes(x, y)) + geom_line(linewidth = 1, color = "#2166ac") +
+  geom_area(data = subset(fd, x >= crit), fill = "#b2182b", alpha = .4) +
+  geom_vline(xintercept = 24, linetype = "dashed") +
+  annotate("text", x = 24, y = .55, label = "Megfigyelt F = 24", hjust = 1.05) +
+  annotate("text", x = crit + .3, y = .25, label = "Elutasítási tartomány", hjust = 0, color = "#b2182b") +
+  labs(x = "F érték", y = "Sűrűség", title = "F(2; 9) eloszlás")
+```
+
+A döntési szabály: ha $F\ge F_{\text{krit}}$, vagy $p\le\alpha$, akkor elutasítjuk $H_0$-t.
+
+## Értelmezés a kézi példában
+
+- Az $F$ érték azt mutatja, hogy a csoportátlagok közötti variancia a belső variancia **24-szerese**.
+- A csoportosító változó a teljes négyzetösszeg $32/38\approx84\%$-át magyarázza (ez $\eta^2$, később részletezzük).
+- Statisztikai döntés: legalább két populációs átlag különbözik.
+- Tartalmi következtetéshez megfelelő mintavétel, mérés és kutatási terv szükséges.
+
+**Feladat:** mi lenne $F$, ha az $SSW=24$, de $SSB=32$ és ugyanannyi szabadságfok maradna? ($F=32/2\,/\,(24/9)=6$.)
+
+# Főpélda R-ben
+
+## Modell illesztése
+
+```{r}
+#| echo: true
+#| eval: false
+fit_lm <- lm(bizalom ~ lakohely, data = d)
+anova(fit_lm)
+
+# Ekvivalens: aov()
+fit <- aov(bizalom ~ lakohely, data = d)
+summary(fit)
+```
+
+- A tényezőnek `factor` típusúnak kell lennie.
+- Az `aov()` és az `lm()` ugyanazt a modellt illeszti; az ANOVA-tábla ugyanaz.
+- Kiegyensúlyozatlan egyszempontú elrendezésnél a szekvenciális és más típusú négyzetösszegek között nincs eltérés, mert csak egy tényező szerepel.
+
+## Az ANOVA-tábla
+
+```{r}
+show_anova(fit_lm)
+```
+
+```{r}
+#| results: asis
+cat(sprintf("$F(%d;\\,%d)=%s$, $p%s$.", k - 1, N - k, fmt(Fobs, 2),
+            ifelse(pobs < .001, " < 0{,}001", paste0(" = ", fmt(pobs, 3)))))
+```
+
+Az $F$-próba szerint a politikai bizalom populációs átlagai nem mindegyik csoportban azonosak.
+
+## A csoportátlagok bizonytalansága
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.7
+cm <- do.call(rbind, lapply(split(d$bizalom, d$lakohely), function(x) {
+  se <- sd(x) / sqrt(length(x)); tt <- qt(.975, length(x) - 1)
+  data.frame(m = mean(x), lo = mean(x) - tt * se, hi = mean(x) + tt * se)
+}))
+cm$lakohely <- factor(rownames(cm), levels = szint)
+ggplot(cm, aes(lakohely, m)) +
+  geom_hline(yintercept = mean(d$bizalom), linetype = "dashed", color = "grey50") +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = .15, color = "#2166ac", linewidth = 1) +
+  geom_point(size = 3.5, color = "#b2182b") +
+  labs(x = "Lakóhely típusa", y = "Átlagos politikai bizalom",
+       caption = "95%-os konfidenciaintervallumok csoportonként; szaggatott vonal: főátlag.")
+```
+
+Az átfedő vagy nem átfedő intervallumok szemléltetők, de nem helyettesítik a formális utólagos összehasonlításokat.
+
+## Közlés: minta
+
+```{r}
+#| results: asis
+cat(sprintf("Az egyutas varianciaelemzés szerint a politikai bizalom átlaga szignifikánsan különbözött a lakóhely típusa szerint, $F(%d;\\,%d)=%s$, $p%s$, $\\eta^2=%s$. Az átlagok a fővárosban voltak a legmagasabbak, községekben a legalacsonyabbak (szimulált adatok). Az eredmény csoportok közötti különbséget ír le, oksági hatást önmagában nem igazol.",
+            k - 1, N - k, fmt(Fobs, 2),
+            ifelse(pobs < .001, " < 0{,}001", paste0(" = ", fmt(pobs, 3))), fmt(eta2, 2)))
+```
+
+A közlés tartalmazza: próbastatisztika, szabadságfokok, $p$, hatásnagyság, irány/mintázat, korlátok.
+
+# Hatásnagyság
+
+## Statisztikai szignifikancia nem azonos a nagysággal
+
+- Nagy mintán a kis különbség is szignifikáns lehet.
+- Kis mintán a tartalmilag jelentős különbség is nem szignifikáns maradhat.
+- Ezért a $p$-érték mellett hatásnagyságot és csoportátlag-különbségeket is közölni kell.
+
+## $\eta^2$, $\omega^2$ és Cohen-féle $f$
+
+$$\eta^2=\frac{SSB}{SST},\qquad
+\hat\omega^2=\frac{SSB-(k-1)MSW}{SST+MSW},\qquad
+f=\sqrt{\frac{\eta^2}{1-\eta^2}}.$$
+
+```{r}
+ef <- data.frame(Mutató = c("$\\eta^2$", "$\\hat\\omega^2$", "Cohen $f$"),
+                 Érték = c(fmt(eta2, 3), fmt(omega2, 3), fmt(cohen_f, 3)))
+knitr::kable(ef, align = "lr")
+```
+
+- $\eta^2$: a mintabeli kimeneti variancia csoportosítással leírt hányada; mintabeli értelemben felfelé torzított.
+- $\hat\omega^2$ kevésbé torzított becslés a populációra, kis mintánál ezért célszerű.
+- A gyakran idézett küszöbök (kb. 0,01 / 0,06 / 0,14 $\eta^2$-re) csak durva támpontok, tudományterülettől függően átértelmezendők.
+
+## Hatásnagyság szakmai értelmezése
+
+Csak az $\eta^2$ vagy az $f$ nem mondja meg, **mely csoportok** térnek el és **mekkora** a különbség a mérési skálán.
+
+Mindig közölje:
+
+- a csoportátlagokat és a szórásokat;
+- legfontosabb páronkénti különbségeket konfidenciaintervallummal;
+- ha van értelme, standardizált különbséget (például Cohen $d$) kontrasztokra.
+
+A „kicsi / közepes / nagy” címkék nem helyettesítik a tartalmi indoklást.
+
+# Feltételek és diagnosztika
+
+## A klasszikus egyutas ANOVA feltételei
+
+| Feltétel | Mit jelent? | Hogyan vizsgáljuk? |
+|:--|:--|:--|
+| Függetlenség | A megfigyelések (és hibák) függetlenek | Kutatási terv, mintavétel |
+| Normalitás | A **hibatagok / csoporton belüli eloszlások** közelítőleg normálisak | Q–Q-ábra, hisztogram, mintaméret |
+| Szóráshomogenitás | A populációs szórások azonosak | Szóráshányados, ábra, Levene / Brown–Forsythe |
+| Helyes mérési skála | Mennyiségi, értelmes átlag | Mérés ismerete |
+
+A független, normális eloszlású, azonos varianciájú hibák feltétele a klasszikus $F$-eloszlás levezetéséhez tartozik.
+
+## Függetlenség: a terv kérdése
+
+Nem ellenőrizhető teljesen adatból. Veszélyeztetik:
+
+- iskolai osztályok, háztartások, települések szerinti klaszterezettség;
+- ugyanazon személy több megfigyelése;
+- átfedő minták, hálózati vagy térbeli függés.
+
+Ilyenkor klaszterezett vagy többszintű modell, ismételt méréses ANOVA vagy a tervhez illeszkedő módszer szükséges.
+
+## Normalitás: reziduumok
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.6
+rd <- data.frame(e = rstandard(fit_lm), fit = fitted(fit_lm), g = d$lakohely)
+p1 <- ggplot(rd, aes(sample = e)) + stat_qq(alpha = .5, color = "#2166ac") +
+  stat_qq_line(color = "#b2182b") + labs(x = "Elméleti kvantilis", y = "Standardizált reziduum", title = "Q–Q-ábra")
+p2 <- ggplot(rd, aes(e)) + geom_histogram(bins = 22, fill = "#2166ac", alpha = .7, color = "white") +
+  labs(x = "Standardizált reziduum", y = "Gyakoriság", title = "Hisztogram")
+if (requireNamespace("patchwork", quietly = TRUE)) print(p1 + p2) else { print(p1); print(p2) }
+```
+
+Nem a nyers kimenetet, hanem a modell reziduumait (vagy csoportonként a kimenetet) értékeljük. Normalitás-próba kis mintán gyenge, nagy mintán apró eltérést is jelezhet.
+
+## Szóráshomogenitás: ábra és mutatók
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.3
+sds <- aggregate(bizalom ~ lakohely, d, sd)
+names(sds)[2] <- "sd"
+ggplot(sds, aes(lakohely, sd)) + geom_col(fill = "#2166ac", alpha = .8) +
+  geom_text(aes(label = fmt(sd, 2)), vjust = -.4) +
+  labs(x = "Lakóhely típusa", y = "Csoportszórás") + coord_cartesian(ylim = c(0, max(sds$sd) * 1.15))
+```
+
+```{r}
+#| results: asis
+cat(sprintf("A legnagyobb és legkisebb csoportszórás hányadosa: **%s**.", fmt(max(sds$sd) / min(sds$sd), 2)))
+```
+
+Mérsékelt eltérés kiegyensúlyozott csoportméretnél kevésbé veszélyes. Nagy szóráskülönbség **és** eltérő csoportméret együtt komoly probléma.
+
+## Levene- és Brown–Forsythe-próba
+
+$H_0:\ \sigma_1^2=\dots=\sigma_k^2$.
+
+A Brown–Forsythe-változat a csoportmediántól való abszolút eltérésekre illeszt egyutas ANOVA-t:
+
+$$z_{ij}=|y_{ij}-\tilde y_j|.$$
+
+```{r}
+#| echo: true
+z <- abs(d$bizalom - ave(d$bizalom, d$lakohely, FUN = median))
+anova(lm(z ~ lakohely, data = d))
+```
+
+Ez a próba csak segédeszköz. A nem szignifikáns eredmény nem bizonyítja a szóráshomogenitást, a szignifikáns pedig kis tartalmi eltérésnél is előfordulhat nagy mintán.
+
+## Kiugró értékek és kiegyensúlyozatlanság
+
+- Az átlag érzékeny a kiugró esetekre; a boxplot és a Q–Q-ábra segít azonosítani őket.
+- Ellenőrizze az adatbevitelt és a kódolást, mielőtt döntene a kezelésükről.
+- Egyenlő csoportméretnél az $F$-próba általában toleránsabb az enyhe szórás- és normalitási eltérésekre.
+- Eltérő létszámnál különösen fontos a szórások összevetése: a kisebb csoportban lévő nagy variancia a klasszikus $F$ szintjét is torzíthatja.
+
+## Mit tegyünk, ha egy feltétel sérül?
+
+| Probléma | Lehetséges válasz |
+|:--|:--|
+| Szóráshomogenitás sérül | **Welch-féle ANOVA** és ahhoz illeszkedő utólagos próbák |
+| Erős ferdeség, rendezett vagy kiugró adatok | Rangalapú módszer (Kruskal–Wallis), transzformáció, robusztus módszer |
+| Függés / klaszterezettség | Klaszterezett következtetés, többszintű modell |
+| Nem kontrollált konfundáló tényezők | Kutatási terv, kiegészítő változók (ANCOVA, regresszió) |
+
+Nincs egyetlen automatikus megoldás: a választást a kutatási kérdés, a mérés és a tervezés határozza meg.
+
+## Welch-féle ANOVA
+
+Nem feltételez azonos szórásokat; a csoportokat az $n_j/s_j^2$ súlyokkal veszi figyelembe, a nevező szabadságfoka tört érték lehet.
+
+```{r}
+#| echo: true
+oneway.test(bizalom ~ lakohely, data = d, var.equal = FALSE)
+```
+
+Az eredmény értelmezése az $F$-próbáéhoz hasonló: legalább egy populációs átlag eltér. A klasszikus Tukey-eljárás viszont azonos szórást feltételez; Welch-ANOVA után a páronkénti Welch-típusú összehasonlítások illeszkednek jobban.
+
+## Kruskal–Wallis-próba
+
+Rangokra épülő, az $F$-próba nemparaméteres alternatívája.
+
+$$H=\frac{12}{N(N+1)}\sum_{j=1}^{k}\frac{R_j^2}{n_j}-3(N+1).$$
+
+$R_j$ a $j$-edik csoport rangösszege; holtversenynél korrekciót alkalmaznak. Elég nagy mintánál $H\approx\chi^2(k-1)$.
+
+```{r}
+#| echo: true
+kruskal.test(bizalom ~ lakohely, data = d)
+```
+
+A nullhipotézis nem szigorúan az átlagok egyenlősége: általános értelemben azt vizsgálja, hogy a csoportok eloszlásai között van-e (sztochasztikus) eltolódás. Más hipotézist tesztel, ezért nem „ugyanaz a próba más névvel”.
+
+# Utólagos összehasonlítások
+
+## Mely csoportok különböznek?
+
+Az omnibusz $F$-próba szignifikanciája után **páronkénti** vagy **előre meghatározott** összehasonlításokra van szükség.
+
+- Cél: a családszintű elsőfajú hibavalószínűség kontrollja.
+- Több módszer létezik; a választás a kérdéstől és a feltételektől függ.
+- A „szignifikáns $F$-próba kell az utólagos próbákhoz” szabály nem minden eljárásra egyformán érvényes. Tanulás szempontjából a *nem tervezett* páronkénti elemzéseket úgy kezeljük, mint amelyekhez többszörös tesztelési korrekció kell.
+
+## Tukey HSD
+
+Minden páronkénti különbségre szimultán konfidenciaintervallumot és korrigált $p$-értéket ad a *stúdentizált terjedelem* eloszlásával.
+
+$$\bar y_i-\bar y_j\ \pm\ \frac{q_{\alpha;k,N-k}}{\sqrt2}\,\sqrt{MSW\left(\frac1{n_i}+\frac1{n_j}\right)}.$$
+
+```{r}
+#| echo: true
+#| eval: false
+TukeyHSD(fit, conf.level = 0.95)
+```
+
+Egyenlő varianciát és megközelítőleg normális reziduumokat feltételez. Kiegyensúlyozatlan elrendezésnél ez a Tukey–Kramer-változat.
+
+## Tukey HSD: eredmény
+
+```{r}
+th <- as.data.frame(TukeyHSD(fit)$lakohely)
+th$par <- rownames(th)
+names(th)[1:4] <- c("diff", "lwr", "upr", "padj")
+th$par <- factor(th$par, levels = rev(th$par))
+tt <- data.frame(Páros = as.character(th$par), Különbség = fmt(th$diff), Alsó = fmt(th$lwr), Felső = fmt(th$upr),
+                 `Korrigált p` = fmt_p(th$padj), check.names = FALSE)
+knitr::kable(tt, align = "lrrrr")
+```
+
+A különbség a páros első eleméből a másodikat vonja ki (R `TukeyHSD`-konvenció: később szereplő csoport mínusz korábbi). Olvassa mindig a kimenet fejlécét!
+
+## Tukey-intervallumok ábrája
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.8
+ggplot(th, aes(diff, par)) + geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_errorbar(aes(xmin = lwr, xmax = upr), width = .2, orientation = "y", color = "#2166ac", linewidth = 1) +
+  geom_point(size = 3, color = "#b2182b") +
+  labs(x = "Becsült átlagkülönbség és 95%-os szimultán intervallum", y = NULL)
+```
+
+Ha az intervallum nem tartalmazza a nullát, a megfelelő páros korrigált $p$-értéke 0,05 alatt van.
+
+## Bonferroni, Holm és Welch-típusú páros próbák
+
+- **Bonferroni:** a $p$-értéket $m$-mel szorozzuk (vagy $\alpha/m$ küszöböt használunk), konzervatív.
+- **Holm:** lépcsőzetes, hatékonyabb, mégis kontrollálja a családszintű hibát.
+- Páronkénti Welch-próbákkal (nem összevont szórással) és Holm-korrekcióval dolgozhatunk, ha a szórások eltérnek.
+
+```{r}
+#| echo: true
+pairwise.t.test(d$bizalom, d$lakohely, p.adjust.method = "holm", pool.sd = FALSE)
+```
+
+Az `pool.sd = FALSE` itt Welch-típusú páros $t$-próbát jelent. Tervezett kevés összehasonlításnál a Bonferroni/Holm-korrekció is megfelelő. [Games–Howell vagy más szakcsomag is használható.]
+
+## Melyik módszert válasszam?
+
+| Helyzet | Javasolt út |
+|:--|:--|
+| Minden páros érdekes, azonos szórások | Tukey HSD / Tukey–Kramer |
+| Eltérő szórások | Welch-ANOVA + páronkénti Welch-próbák Holm-korrekcióval (vagy Games–Howell) |
+| Minden csoportot egy kontrollhoz hasonlítunk | Dunnett-próba |
+| Előre kijelölt néhány hipotézis | Tervezett kontrasztok, szükség esetén korrekcióval |
+| Csak rangok / erős nem-normalitás | Kruskal–Wallis után páronkénti rangpróbák korrekcióval |
+
+A kutatási kérdést és a próbák körét az adatok megtekintése **előtt** érdemes rögzíteni.
+
+## Tervezett kontrasztok
+
+Egy kontraszt a csoportátlagok súlyozott lineáris kombinációja:
+
+$$L=\sum_j c_j\mu_j,\qquad \sum_j c_j=0.$$
+
+Becslése $\hat L=\sum c_j\bar y_j$, standard hibája:
+
+$$SE(\hat L)=\sqrt{MSW\sum_j\frac{c_j^2}{n_j}},\qquad t=\frac{\hat L}{SE(\hat L)},\ \ df=N-k.$$
+
+## Kontraszt a kézi példában
+
+Kérdés: a C csoport átlaga eltér-e az A és B átlagának átlagától?
+
+$$c=(-0{,}5;\,-0{,}5;\,1).$$
+
+$$\hat L=9-\frac{5+7}{2}=3,\qquad
+SE=\sqrt{0{,}667\cdot\frac{0{,}25+0{,}25+1}{4}}=\sqrt{0{,}25}=0{,}5.$$
+
+$$t=\frac{3}{0{,}5}=6,\qquad df=9.$$
+
+A különbség 3 pont a skálán, 95%-os konfidenciaintervalluma: $3\pm t_{0{,}975;9}\cdot0{,}5\approx3\pm1{,}13$.
+
+## A főpélda kontrasztja R-ben
+
+```{r}
+#| echo: true
+# Főváros és megyei jogú város átlagának összehasonlítása a községgel
+cc <- c(0.5, 0.5, 0, -1)
+m <- tapply(d$bizalom, d$lakohely, mean)
+n <- tapply(d$bizalom, d$lakohely, length)
+L <- sum(cc * m)
+SE <- sqrt(sigma(fit_lm)^2 * sum(cc^2 / n))
+t_val <- L / SE
+c(L = L, SE = SE, t = t_val, p = 2 * pt(-abs(t_val), df.residual(fit_lm)))
+```
+
+A súlyok előjele és irányítása határozza meg a kontraszt előjelét, ezért mindig fogalmazza meg szövegesen is.
+
+# Teljesítmény és mintaméret
+
+## Mi befolyásolja az $F$-próba erejét?
+
+- Nagyobb **populációs hatásnagyság** ($f$) nagyobb erőt ad.
+- Nagyobb **csoportlétszám** növeli az erőt.
+- Nagyobb **hibavariancia** csökkenti.
+- Szigorúbb $\alpha$ csökkenti az erőt.
+- Az egyenlő csoportméret rendszerint hatékonyabb elrendezés adott összmintához.
+
+Gyakori cél: $1-\beta=0{,}80$ erő.
+
+## Teljesítménygörbék
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.9
+pw <- expand.grid(n = seq(5, 120, by = 5), f = c(.10, .25, .40))
+pw$power <- mapply(function(n, f) power.anova.test(groups = 4, n = n, between.var = f^2, within.var = 1)$power,
+                   pw$n, pw$f)
+pw$f <- factor(paste0("f = ", format(pw$f, decimal.mark = ",")))
+ggplot(pw, aes(n, power, color = f)) + geom_line(linewidth = 1) + geom_hline(yintercept = .8, linetype = "dashed") +
+  scale_y_continuous(labels = scales::percent_format(decimal.mark = ",")) +
+  labs(x = "Esetszám csoportonként", y = "Statisztikai erő", color = "Hatásnagyság",
+       caption = "Négy csoport, α = 0,05, egyenlő létszámú csoportok.")
+```
+
+Előre tervezett vizsgálatnál számítsa ki a szükséges mintanagyságot a várt hatásnagyság alapján.
+
+## Mintanagyság számítása
+
+```{r}
+#| echo: true
+power.anova.test(groups = 4, between.var = 0.25^2, within.var = 1, power = 0.80, sig.level = 0.05)
+```
+
+A `between.var / within.var` hányados itt $f^2$ értéke. A számítás egyenlő csoportméretű, azonos szórású, klasszikus elrendezésre vonatkozik. Más tervnél szimuláció vagy célszoftver szükséges.
+
+# Kétszempontú ANOVA
+
+## Mikor kell két tényező?
+
+Új kérdés: a politikai bizalom eltér-e **lakóhely** és **nem** szerint, és függ-e a lakóhelyi különbség a nemtől?
+
+Három hatás:
+
+- A tényező **főhatása**;
+- B tényező **főhatása**;
+- A × B **interakciója**.
+
+```{r}
+set.seed(2026)
+cell_means <- data.frame(lak = rep(c("Főváros", "Város", "Község"), each = 2),
+                         nem = rep(c("Nő", "Férfi"), 3),
+                         mu = c(5.8, 5.2, 5.0, 5.0, 4.0, 4.9))
+d2 <- do.call(rbind, lapply(seq_len(nrow(cell_means)), function(i)
+  data.frame(lak = cell_means$lak[i], nem = cell_means$nem[i], y = rnorm(40, cell_means$mu[i], 1.8))))
+d2$lak <- factor(d2$lak, levels = c("Főváros", "Város", "Község"))
+d2$nem <- factor(d2$nem, levels = c("Nő", "Férfi"))
+fit2 <- lm(y ~ lak * nem, data = d2)
+```
+
+## A modell és az interakció jelentése
+
+$$y_{ijk}=\mu+\alpha_i+\beta_j+(\alpha\beta)_{ij}+\varepsilon_{ijk}.$$
+
+- $\alpha_i$: A tényező hatása; $\beta_j$: B tényező hatása.
+- $(\alpha\beta)_{ij}$: az eltérés a **mindkét tényező hatását összeadó** (additív) mintázattól.
+- Ha nincs interakció, az egyik tényező hatása nem függ a másik szintjétől: a cellaátlagok profiljai párhuzamosak.
+
+## Interakciós ábra
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.8
+ms <- aggregate(y ~ lak + nem, d2, mean)
+ggplot(ms, aes(lak, y, color = nem, group = nem)) +
+  geom_line(linewidth = 1.1) + geom_point(size = 3.5) +
+  labs(x = "Lakóhely típusa", y = "Átlagos politikai bizalom", color = "Nem",
+       caption = "Szimulált adatok. Nem párhuzamos vonalak: interakcióra utalhatnak.")
+```
+
+Az ábra előzetes vizuális támpont. A formális döntéshez az interakció próbájára és a tartalmi megfontolásra is szükség van.
+
+## Kétszempontú ANOVA-tábla
+
+```{r}
+show_anova(fit2)
+```
+
+- Elöször az **interakciót** vizsgálja.
+- Ha az interakció tartalmilag és statisztikailag fontos, a főhatásokat csak feltételesen, a másik tényező szintjei szerint értelmezze.
+- Kiegyensúlyozatlan elrendezésnél az $SS$ típusa (I, II, III) számít; ilyenkor mindig adja meg a választást.
+- A diasor példája kiegyensúlyozott ($n=40$ minden cellában).
+
+## Egyszerű hatások és értelmezés
+
+Interakció esetén például a nemek közötti különbséget **lakóhelytípusonként külön** becsüljük.
+
+```{r}
+dd <- reshape(ms, idvar = "lak", timevar = "nem", direction = "wide")
+dd$Különbség <- dd$y.Nő - dd$y.Férfi
+tab <- data.frame(Lakóhely = dd$lak, Nő = fmt(dd$y.Nő), Férfi = fmt(dd$y.Férfi), `Nő–férfi` = fmt(dd$Különbség), check.names = FALSE)
+knitr::kable(tab, align = "lrrr")
+```
+
+A különbségek nagysága és előjele lakóhelytípusonként eltér, ezért egyetlen „átlagos nemi különbség” félrevezető lehet.
+
+# ANOVA és regresszió
+
+## Az egyutas ANOVA mint lineáris modell
+
+Dummy-kódolással:
+
+$$y_i=\beta_0+\beta_1D_{1i}+\dots+\beta_{k-1}D_{k-1,i}+\varepsilon_i.$$
+
+- $\beta_0$: a referenciacsoport átlaga;
+- $\beta_j$: a $j$-edik csoport és a referencia átlagának különbsége;
+- az $F$-próba: $H_0:\beta_1=\dots=\beta_{k-1}=0$;
+- ez azonos a csoportátlagok egyenlőségének ANOVA-hipotézisével.
+
+## Ugyanaz az $F$ a regressziós kimenetben
+
+```{r}
+cf <- as.data.frame(coef(summary(fit_lm)))
+cf$Együttható <- rownames(cf)
+cf2 <- data.frame(Együttható = cf$Együttható, B = fmt(cf$Estimate, 3), SE = fmt(cf$`Std. Error`, 3),
+                  t = fmt(cf$`t value`, 2), p = fmt_p(cf$`Pr(>|t|)`))
+knitr::kable(cf2, align = "lrrrr")
+```
+
+```{r}
+#| results: asis
+fs <- summary(fit_lm)$fstatistic
+cat(sprintf("A regressziós összmodell: $F(%d;\\,%d)=%s$, $R^2=%s$ — az ANOVA-tábla $F$-értékével és $\\eta^2$-tel azonos.",
+            fs[2], fs[3], fmt(fs[1], 2), fmt(summary(fit_lm)$r.squared, 3)))
+```
+
+## Mit nyerünk a regressziós szemlélettel?
+
+- Egy keretben kezelhető a kategorikus és a mennyiségi magyarázó változó.
+- Könnyen vonhatók be kontrollváltozók (ANCOVA jellegű elemzés).
+- Az együtthatók közvetlen csoportkülönbségeket adnak a referenciához képest.
+- Interakciók és nemlinearitások is egységesen kezelhetők.
+
+Kitekintés: ismételt méréses és többváltozós kimenetű (MANOVA) elrendezések külön módszercsaládot igényelnek.
+
+# Közlés és gyakorlás
+
+## Mit tartalmazzon a közlés?
+
+- Kutatási kérdés, adatforrás, minta, változók mérése.
+- Leíró statisztikák csoportonként: $n$, átlag, szórás.
+- Feltételvizsgálat és az ennek alapján választott eljárás.
+- Próbastatisztika, szabadságfokok, pontos $p$, hatásnagyság.
+- Utólagos próbák típusa, korrekció, konfidenciaintervallumok.
+- Korlátok: megfigyelési adat, nem véletlen minta, kimaradt változók.
+
+## Gyakori hibák
+
+| Hibás állítás | Miért hibás? |
+|:--|:--|
+| „Az ANOVA szignifikáns, tehát minden csoport különbözik.” | Az omnibusz próba csak azt jelzi, hogy nem mindegyik átlag azonos. |
+| „A nem szignifikáns $F$ azt bizonyítja, hogy az átlagok egyenlők.” | Nem szignifikáns eredmény nem bizonyít egyenlőséget. |
+| „A kimenetnek kell normálisnak lennie.” | A modell hibatagjára / reziduumaira vonatkozik a normalitási feltétel. |
+| „Sok $t$-próba ugyanazt adja, mint az ANOVA.” | Többszörös tesztelés miatt megnő a hamis riasztás esélye. |
+| „A kis $p$ nagy hatást jelent.” | A hatásnagyság külön kérdés. |
+| „Szignifikáns ANOVA, tehát a csoportosítás okozza a különbséget.” | Oksági állításhoz megfelelő terv szükséges. |
+
+## Munkafolyamat összefoglalva
+
+1. Fogalmazza meg a kutatási kérdést és a változók típusát.
+2. Készítsen ábrát és leíró táblát csoportonként.
+3. Ellenőrizze a függetlenséget, a normalitást, a szórások egyezését és a kiegyensúlyozottságot.
+4. Válassza az eljárást: klasszikus $F$, Welch, vagy rangalapú / robusztus módszer.
+5. Végezze el és értelmezze az omnibusz próbát.
+6. Ha indokolt, végezzen utólagos próbákat vagy előre tervezett kontrasztokat többszörös tesztelési korrekcióval.
+7. Számoljon hatásnagyságot és adjon konfidenciaintervallumot a fontos különbségekre.
+8. Közölje az eredményt tartalmi értelmezéssel és korlátokkal.
+
+## Írásbeli feladat 1
+
+Három képzési forma (nappali, esti, levelező) átlagos elégedettségét hasonlítja össze. Az ANOVA-táblából:
+
+$$SSB=45,\quad SSW=270,\quad k=3,\quad N=30.$$
+
+1. Számítsa ki $MSB$-t, $MSW$-t és $F$-et.
+2. Adja meg a szabadságfokokat.
+3. Számítsa ki $\eta^2$-et.
+4. Mit mondhat a páronkénti különbségekről az $F$-próba alapján?
+
+. . .
+
+$MSB=22{,}5$; $MSW=10$; $F=2{,}25$; $df=(2;\,27)$; $\eta^2=45/315\approx0{,}143$. Az omnibusz próba önmagában nem azonosítja a különböző párokat.
+
+## Írásbeli feladat 2
+
+Egy kutatásban $k=4$ csoportot hasonlítanak össze, minden páronkénti összehasonlítást külön $\alpha=0{,}05$ szinten végeznek.
+
+1. Hány páros összehasonlítás lehetséges?
+2. Mekkora a legalább egy elsőfajú hiba közelítő valószínűsége, ha minden nullhipotézis igaz és a próbák függetlenek?
+3. Mekkora a Bonferroni-küszöb?
+
+. . .
+
+$m=6$; $1-0{,}95^6\approx0{,}265$; $0{,}05/6\approx0{,}0083$.
+
+## Értelmezési feladat
+
+Egy kimenet szerint: $F(3;\,296)=4{,}12$, $p=0{,}007$, $\eta^2=0{,}04$.
+
+Mely állítás helyes?
+
+A. Mind a négy csoport átlaga különbözik.
+
+B. Van legalább két populációs átlag, amely különbözik; a hatás kicsi-közepes nagyságú.
+
+C. A csoportosítás okozza a különbségeket.
+
+. . .
+
+**Helyes: B.** Az A állítás túlzó, a C oksági következtetés pedig további tervfeltevéseket igényel.
+
+## Kilépőkártya
+
+1. Írja fel az egyutas ANOVA nullhipotézisét.
+2. Milyen két részre bontjuk a teljes négyzetösszeget?
+3. Miért nem azonos az $F$-próba szignifikanciája és az összes páros különbsége?
+4. Melyik feltétel sérülésére való a Welch-ANOVA?
+5. Mit ad a regressziós dummy-kódolás az ANOVA-hoz képest?
+
+# Függelék
+
+## Képletgyűjtemény
+
+$$SST=SSB+SSW,\qquad MSB=\frac{SSB}{k-1},\qquad MSW=\frac{SSW}{N-k}.$$
+
+$$F=\frac{MSB}{MSW},\qquad \eta^2=\frac{SSB}{SST},\qquad
+\hat\omega^2=\frac{SSB-(k-1)MSW}{SST+MSW}.$$
+
+$$SE(\hat L)=\sqrt{MSW\sum_j\frac{c_j^2}{n_j}},\qquad
+f=\sqrt{\frac{\eta^2}{1-\eta^2}}.$$
+
+Kétszempontú, kiegyensúlyozott elrendezés: $SST=SSA+SSB+SSAB+SSE$.
+
+## Szójegyzék
+
+| Magyar | Angol |
+|:--|:--|
+| Varianciaelemzés | analysis of variance (ANOVA) |
+| Csoportok közötti / belüli négyzetösszeg | between / within sum of squares |
+| Átlagos négyzetösszeg | mean square |
+| Utólagos összehasonlítás | post hoc comparison |
+| Kontraszt | contrast |
+| Hatásnagyság | effect size |
+| Főhatás / interakció | main effect / interaction |
+| Szóráshomogenitás | homogeneity of variance (homoscedasticity) |
+
+## Források és technikai információk
+
+- [One-way ANOVA: feltételek és Welch-eljárás](https://www.medcalc.org/en/book/anova.php).
+- [R Companion: egyutas ANOVA, Welch-eljárás, páros összehasonlítások](https://rcompanion.org/rcompanion/d_05.html).
+- [oneway csomag dokumentáció: Tukey HSD és Welch-ANOVA](https://cran.r-project.org/web/packages/oneway/vignettes/oneway.html).
+- [UCLA: páros összehasonlítások R-ben](https://stats.oarc.ucla.edu/r/faq/how-can-i-do-post-hoc-pairwise-comparisons-in-r/).
+
+Szükséges: R, Quarto, `ggplot2`, `knitr`. Opcionális: `patchwork` a kétpaneles ábrához.
+
+```bash
+quarto render anova_ba_szociologia.qmd
+```
+
+Minden adat szimulált; a főpélda mintája és az eredmények az újrafuttatáskor azonosak maradnak a rögzített magérték miatt.
