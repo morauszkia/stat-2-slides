@@ -1,0 +1,741 @@
+---
+title: "Féléves ismétlés: kérdések és feladatok"
+subtitle: "Kereszttáblák · korreláció · regresszió · ANOVA"
+lang: hu
+format:
+  revealjs:
+    theme: simple
+    slide-number: c/t
+    slide-level: 2
+    width: 1600
+    height: 900
+    center: false
+    transition: fade
+    code-overflow: wrap
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+
+library(dplyr)
+library(janitor)
+library(huxtable)
+library(ggplot2)
+source("./util/format_crosstabs.R")
+
+n_low = 40
+n_mid = 110
+n_hi = 50
+
+yes_low = 20
+yes_mid = 80
+yes_hi = 40
+
+# row marginal counts
+edu <- c(rep("alacsony", n_low), rep("közepes", n_mid), rep("magas", n_hi))
+# cell counts rowwise
+vote <- c(rep("választott", yes_low), rep("nem választott", n_low - yes_low), 
+          rep("választott", yes_mid), rep("nem választott", n_mid - yes_mid),
+          rep("választott", yes_hi), rep("nem választott", n_hi - yes_hi))
+data <- data.frame(edu = edu, vote = vote)
+
+options(OutDec = ",")
+theme_set(theme_minimal(base_size = 18) +
+            theme(panel.grid.minor = element_blank(),
+                  plot.title = element_text(face = "bold")))
+fmt <- function(x, d = 2) format(round(x, d), nsmall = d, decimal.mark = ",")
+
+# Kontingenciatáblák
+t1 <- data.frame(`Nem` = c("Férfi", "Nő", "Összesen"),
+                 `Választana` = c(54, 30, 84), `Nem választana` = c(66, 90, 156),
+                 `Összesen` = c(120, 120, 240), check.names = FALSE)
+tab1 <- matrix(c(54, 66, 30, 90), 2, byrow = TRUE,
+               dimnames = list(c("Férfi", "Nő"), c("Választana", "Nem választana")))
+tab3 <- matrix(c(42, 38, 20, 31, 45, 44, 17, 42, 61), 3, byrow = TRUE,
+               dimnames = list(`Végzettség` = c("Alapfok", "Középfok", "Felsőfok"),
+                               `Politikai érdeklődés` = c("Alacsony", "Közepes", "Magas")))
+chi3 <- chisq.test(tab3)
+```
+
+
+## Célkitűzések
+
+- Kutatási kérdés "lefordítása" ellenőrizhető hipotézisekre
+- Megfelelő módszer kiválasztása és elvégzése
+- Módszer feltételei teljesülésének a felmérése
+- A próba/modell eredményeinek értelmezése
+- Mi következik és mi nem az eredményekből
+  - Együttjárás és okság megkülönböztetése
+  - (Nem) szignifikáns eredmények jelentése, szignifikancia vs. erősség
+- Eredmények közlése másokkal
+
+# 1. Módszerválasztás és hipotézisek
+
+## K1 · Módszerválasztás és hipotézisek
+
+| # | Kérdés |
+|:--|:-----------------|
+| 1 | Összefügg-e az életkor és a heti munkaórák száma (mindkettő mennyiségi)? |
+| 2 | Eltér-e az elégedettség átlaga három lakóhelytípus szerint? |
+| 3 | A minta településtípus szerinti eloszlása megfelel-e a népszámlálásénak? |
+| 4 | Összefügg-e a nem és a szavazási szándék? |
+| 5 | Hogyan függ a jövedelem az iskolai évektől és életkortól együtt? |
+| 6 | Összefügg-e az emberek iránti bizalom és élettel való elégedettség (két 5-fokú Likert-skála)? |
+
+
+## K1 · Módszerválasztás · Megoldás
+
+| # | Módszer | Vizualizáció |
+|:--|:-----|:---|
+| 1 | Pearson- vagy Spearman-korreláció | Pontdiagram |
+| 2 | ANOVA vagy Welch | Dobozábra, konf.intervallumok |
+| 3 | $\chi^2$ illeszkedésvizsgálat | Oszlopdiagram |
+| 4 | Kereszttábla | Oszlopdiagram |
+| 5 | Lineáris regresszió | Pontdiagram |
+| 6 | Spearman-korreláció | Jitter, buborék vagy oszlop- |
+
+## K1 · Hipotézisek · Megoldás
+
+| # | Nullhipotézis | Ellenhipotézis |
+|:--|:------|:------|
+| 1 | Az életkor és a munkaidő nem függ össze ($\rho=0$) | Az életkor és a munkaidő összefügg ($\rho \ne 0$) |
+| 2 | $\mu_{Bp} = \mu_M = \mu_V = \mu_K$ | Legalább két átlag eltér |
+| 3 | A településtípus szerinti eloszlás illeszkedik a NSZ-hoz | Nem illeszkedik |
+| 4 | A nem és a szavazási szándék független | A nem és a szavazási szándék összefügg |
+| 5 | A független változóknak nincs hatása a kimenetre ($\beta_i=0$) | A független változók hatása a kimenetre nem 0 |
+| 6 | A bizalom és elégedettség nem függ össze | A bizalom és elégedettség összefügg |
+
+## Módszerválasztás {.smaller}
+
+- két nominális/ordinális &rarr; kereszttábla
+- két skála &rarr; Pearson- vagy Spearman-korreláció
+  + normális eloszlású &rarr; Pearson
+  + nem normális eloszlás &rarr; Spearman
+- két ordinális &rarr; Spearman-korreláció
+- egy csoportosító (N/O) és egy skála &rarr; ANOVA vagy Welch-féle ANOVA
+  + szóráshomogenitás &rarr; ANOVA
+  + nincs szóráshomogenitás &rarr; Welch-féle ANOVA
+- egy vagy több független alapján prediktor előrejelzése &rarr; regresszió
+- illeszkedés egy eloszláshoz vagy két eloszlás azonossága
+  + diszkrét &rarr; &chi;&sup2; próba
+  + folytonos &rarr; Shapiro-Wilk, Kolmogorov-Smirnov, Lilliefors, stb.
+
+## Hipotézisek {.smaller}
+
+**Mindig a sokaságra vonatkozóan!**
+
+Nullhipotézis:
+
+- nincs összefüggés
+- nincs különbség az átlagban/várható értékben
+- nincs eltérés az eloszlástól
+- nincs hatás a prediktorra
+
+Ellenhipotézis:
+
+- van összefüggés (nem 0 az erőssége)
+- van különbség (pl. nem minden átlag egyenlő)
+- nem illeszkedik az eloszláshoz
+- a prediktorra gyakorolt hatás nem 0
+
+## Elemzés általános menete
+
+Milyen lépéseket és milyen sorrendben hajtunk végre az elemzés során?
+
+. . .
+
+$$
+\text{Kérdés} \rightarrow H_0/H_1 \rightarrow \text{próbastatisztika} \rightarrow p\text{-érték} \rightarrow \text{döntés} \rightarrow \text{tartalmi értelmezés}
+$$
+
+. . .
+
+- A $p$-érték: annak valószínűsége, hogy **$H_0$ fennállása esetén** legalább ennyire szélsőséges eredményt kapunk.
+- $p < \alpha$: elvetjük $H_0$-t. $p \ge \alpha$: **nem vetjük el** $H_0$-t (ez nem bizonyítja $H_0$-t).
+- Az első fajú hiba: igaz $H_0$ elvetése. A másodfajú hiba: hamis $H_0$ megtartása.
+- A statisztikai szignifikancia nem azonos a gyakorlati jelentőséggel.
+
+## K2 · p-érték
+
+Egy próba eredménye $p = 0{,}03$. Melyik állítás helyes?
+
+<br />
+
+A. 3% a valószínűsége annak, hogy $H_0$ igaz.
+
+B. 97% a valószínűsége annak, hogy $H_1$ igaz.
+
+C. Ha $H_0$ igaz volna, legalább ilyen szélsőséges eredményt kb. 3%-os valószínűséggel kapnánk.
+
+D. A vizsgált hatás jelentős.
+
+# 2. Kereszttáblák
+
+## K3 · Táblázat olvasása és számítások
+
+```{r}
+format_as_crosstab(data, "edu", "vote")
+```
+
+## K4 · Összefüggés
+
+```{r}
+format_as_crosstab(data, "edu", "vote", cells="row")
+```
+
+## K5 · Oszlopdiagram olvasása
+
+```{r}
+visualize_crosstab(data, "edu", "vote", "Végzettség", "Választott-e?")
+```
+
+## K6 · Várt gyakoriságok és feltételek
+
+```{r}
+format_as_crosstab(data, "edu", "vote", cells="expected")
+```
+
+. . .
+
+Alkalmazás feltételei:
+
+- minden $e_i \ge 1$
+- max. 20% $e_i < 5$
+
+## Próba képlete {.smaller}
+
+$\chi^2$ (Khí-négyzet) próba:
+
+$$
+\chi^2=\sum_{i=1}^{s}\sum_{j=1}^{o}\frac{(m_{ij}-e_{ij})^2}{e_{ij}} \\
+df=(s-1)(o-1)
+$$
+
+ahol:
+
+::: nonincremental
+- *i* és *j* az adott sor és oszlop száma
+- *s* a táblázat sorainak száma (összegző sor nélkül)
+- *o* a táblázat oszlopainak száma (összegző oszlop nélkül)
+- $m_{ij}$ az *i.* sor és *j.* oszlopban lévő megfigyelt érték
+- $e_{ij}$ pedig az ugyanarra a cellára eső elméleti (várt) érték
+:::
+
+## K7 · Próba értelmezése
+
+$$
+\begin{align}
+\chi^2&=10{,}39 \\
+df &= 2 \\
+\chi^2_{0.05, 2} &= 5{,}99 \\
+p &= 0{,}006
+\end{align}
+$$
+
+[&chi;&sup2; eloszlás](https://statisticsfundamentals.com/visual-tools/chi-square-distribution-visualizer/)
+
+## K8 · Kapcsolat ereje
+
+Milyen esetekben használhatók, hogyan számítódnak, és milyen kérdést válaszolnak meg az alábbi asszociációs mérőszámok?
+
+- Phi ($\phi$) és Cramer-féle V
+- Lambda ($\lambda$)
+- Gamma ($\gamma$), Kendall-féle Tau-b és c ($\tau_b, \tau_c$)
+- Kappa ($\kappa$)
+
+Mit használna az előbbi esetben?
+
+## K8 · Kapcsolat ereje
+
+Értelmezze az alábbi összefüggéseket
+
+- $V=0,145$
+- $\lambda = 0,23$
+- $\gamma = -0,17$
+- $\kappa = 0,57$
+
+## K9 · Reziduálisok
+
+```{r}
+format_as_crosstab(data, "eng", "fr", cells="stdres")
+```
+
+# 3. Korreláció
+
+## K10 · Ábra és korrelációs mutató alkalmassága
+
+```{r}
+#| fig-width: 11
+#| fig-height: 4.8
+set.seed(2026)
+n <- 80
+x <- runif(n, 0, 10)
+d <- rbind(
+  data.frame(x = x, y = 2 + 0.8 * x + rnorm(n, 0, 1.2), panel = "A"),
+  data.frame(x = x, y = 10 - 0.7 * x + rnorm(n, 0, 2.5), panel = "B"),
+  data.frame(x = x, y = (x - 5)^2 + rnorm(n, 0, 1.5), panel = "C"),
+  data.frame(x = c(x[1:40], 25), y = c(rnorm(40, 5, 1.5), 20), panel = "D")
+)
+ggplot(d, aes(x, y)) +
+  geom_point(colour = kek, alpha = 0.7, size = 2) +
+  facet_wrap(~ panel, nrow = 1, scales = "free") +
+  labs(x = "X", y = "Y") +
+  theme(strip.text = element_text(face = "bold", size = 18))
+```
+
+## K11 · Ábra és korrelációs együttható párosítása
+
+```{r}
+#| fig-width: 10
+#| fig-height: 5.2
+set.seed(15)
+mk <- function(b, lab, n = 60) { z <- rnorm(n); data.frame(x = z, y = b * z + sqrt(1 - b^2) * rnorm(n), panel = lab) }
+dk <- rbind(mk(.45, "1"), mk(-.85, "2"), mk(.85, "3"), mk(0, "4"))
+rr <- sapply(split(dk, dk$panel), function(a) cor(a$x, a$y))
+ggplot(dk, aes(x, y)) + geom_point(color = "#2166ac", alpha = .7) + facet_wrap(~panel) + labs(x = "X", y = "Y")
+```
+
+Rendelje hozzá az ábrákhoz az $r$ értékeit: $-0{,}85$; $0{,}00$; $+0{,}45$; $+0{,}85$.
+
+## K12 · Értékek értelmezése
+
+- $N=100; r=0{,}23; t=2{,}34; df=98; p=0{,}021$
+- $N=10; r=0{,}6; t=2{,}12; df=8; p=0{,}067$
+- $N=200; r=0{,}17; t=-2{,}43; df=198; p=0{,}016$
+
+## K13 · Korreláció értéke
+
+Tegyük fel, hogy a felkészülésre fordított idő (óra) és a pontszám korrelációja $r=0,45$
+
+Mit jelent ez a gyakorlatban?
+
+Hogyan változna ez az érték, ha
+
+- a felkészülésre fordított időt órában mérnénk?
+- a pontszám helyett %-ban mérnénk az eredményt?
+- ha mindenki pontszámához hozzáadnánk 10-et?
+
+## K14 · Korreláció értéke
+
+Tegyük fel, hogy a jövedelem és a politikusok iránti bizalom (minél magasabb, annál jobban bízik) közötti kapcsolatot vizsgáljuk? Tegyük fel, hogy ennek értéke $r_s = -0,21$
+
+Mit jelent ez a gyakorlatban?
+
+Hogyan változna az érték, ha a politikusok iránti bizalom skálát megfordítanánk, és a magasabb értékek jelentenének kisebb bizalmat? 
+
+## Korreláció képlet
+
+$$
+\begin{align}
+r&= \frac{\sum(x_i-\bar x)(y_i- \bar y)}{\sqrt{\sum(x_i-\bar x)^2\sum(y_i-\bar y)^2}} \\
+t&=r\sqrt\frac{N-2}{1-r^2} \\
+df&=N-2
+\end{align}
+$$
+
+## K15 · Pearson vagy Spearman? Melyik alkalmas?
+
+1. Életkor (év) és heti munkaóra, lineáris szórásdiagram.
+2. Két ötfokú attitűdkérdés összefüggése.
+3. Jövedelem és elégedettség: monoton, görbülő kapcsolat, néhány kiugró jövedelem.
+4. Az életkor és a politikai aktivitás kapcsolata U alakú.
+
+Hogyan számítódik a Spearman-féle korreláció?
+
+## K16 · Parciális korreláció számítása
+
+Háztartási jövedelem ($X$), szubjektív egészségi pontszám ($Y$) és életkor ($Z$):
+
+$$r_{XY}=0{,}40,\qquad r_{XZ}=-0{,}70,\qquad r_{YZ}=-0{,}50.$$
+
+a) Számítsa ki $r_{XY\cdot Z}$-t.  
+b) Mit jelent a változás a nyers korrelációhoz képest?  
+c) Mit nem állíthat?  
+d) Milyen más eredményeket hozhat a parciális korreláció kiszámítása
+e) Mikor jó ötlet parciális korrelációt számítani, és mikor nem az?
+
+## K18 · Korreláció kritikai értékelése
+
+„Egy 1200 fős felmérésben a napi közösségimédia-használat és a szorongás között $r=0{,}45$. Tehát a közösségi média okoz szorongást, ezért csökkenteni kell a használatot.”
+
+Értékelje a megállapítást!
+
+# 4. Regresszió
+
+## K24 · Egyenes számítása összegző statisztikákból
+
+*SZF · egyszerű OLS*
+
+Heti tanulási idő ($X$) és pontszám ($Y$): $\bar x=12$, $\bar y=50$, $s_x=5$, $s_y=15$, $r=0{,}6$.
+
+a) Számítsa ki $b_1$-et és $b_0$-t.  
+b) Becsülje a pontszámot $x=15$ óránál.  
+c) Mennyi $R^2$?
+
+. . .
+
+**Megoldás.** a) $b_1=r\dfrac{s_y}{s_x}=0{,}6\cdot\dfrac{15}{5}=1{,}8$; $b_0=\bar y-b_1\bar x=50-1{,}8\cdot12=28{,}4$.
+
+b) $\hat y=28{,}4+1{,}8\cdot15=55{,}4$.
+
+c) $R^2=r^2=0{,}36$: a pontszám mintabeli varianciájának 36%-át írja le a lineáris modell.
+
+## K25 · A meredekség értelmezése
+
+*FV · OLS*
+
+$\widehat{\text{pontszám}}=28{,}4+1{,}8\cdot\text{tanulási óra}$.
+
+Melyik állítás **helyes**?
+
+A. Minden további tanulási óra pontosan 1,8 ponttal növeli minden hallgató pontszámát.  
+B. Egy további heti órához átlagosan 1,8 ponttal magasabb becsült pontszám tartozik.  
+C. A 28,4 pontszám mindig értelmes becslés a nem tanulók számára.  
+D. A tanulás okozza az eredményt, mert a modell lineáris.
+
+. . .
+
+**Megoldás.** **B.** A meredekség a feltételes átlag becsült változása egy $X$-egységre. Egyéni eredményekről és okságról nem mond ilyet. A konstans a $0$ órához tartozó becslés; ha $0$ nincs az adatok tartományában, extrapoláció.
+
+## K26 · Regressziós táblázat olvasása
+
+*ÁO · többszörös OLS*
+
+Vizsgapontszám előrejelzése ($N=80$).
+
+```{r}
+rt <- data.frame(
+  Prediktor = c("Konstans", "Heti tanulási óra", "Korábbi pontszám", "Nő (ref.: férfi)"),
+  B = c("12,40", "1,20", "0,55", "2,80"),
+  SE = c("6,10", "0,35", "0,10", "1,60"),
+  t = c("2,03", "3,43", "5,50", "1,75"),
+  p = c("0,046", "0,001", "< 0,001", "0,084"),
+  `95% CI (B)` = c("[0,25; 24,55]", "[0,50; 1,90]", "[0,35; 0,75]", "[−0,39; 5,99]"), check.names = FALSE)
+knitr::kable(rt, align = "lrrrrr")
+```
+
+$R^2=0{,}48$, $F(3;\,76)=23{,}4$, $p<0{,}001$.
+
+a) Értelmezze a tanulási óra együtthatóját.  
+b) Mely prediktorok szignifikánsak $\alpha=0{,}05$ szinten?  
+c) Mit jelent a „Nő” együtthatója?  
+d) Mit jelent $R^2=0{,}48$?
+
+. . .
+
+**Megoldás.** a) A korábbi pontszámot és a nemet rögzítve egy további heti tanulási órához átlagosan $1{,}20$ ponttal magasabb becsült pontszám tartozik (95% CI: $0{,}50$–$1{,}90$).
+
+b) A tanulási óra, a korábbi pontszám és a konstans; a nő együtthatója ($p=0{,}084$) nem, a CI tartalmazza a nullát.
+
+c) Azonos tanulási idő és korábbi pontszám mellett a nők becsült átlaga $2{,}8$ ponttal magasabb a férfiakénál, de bizonytalan (CI: $-0{,}39$–$5{,}99$).
+
+d) A modell a pontszám mintabeli varianciájának 48%-át írja le; nem jelent okságot vagy mintán kívüli pontosságot.
+
+## K27 · Kontrollváltozó hatása az együtthatóra
+
+*RV · többszörös regresszió*
+
+A tanulási óra **egyváltozós** modellben: $B=1{,}90$ (SE $=0{,}40$). A korábbi pontszám és a nem bevonása után: $B=1{,}20$ (SE $=0{,}35$).
+
+Mit jelent a csökkenés? Mit nem szabad következtetni?
+
+. . .
+
+**Megoldás.** Az eredeti kapcsolat egy része együtt jár a korábbi tudással (és a nemmel): a jobb előzetes tudású hallgatók többet tanulnak és jobb pontszámot kapnak. A kiigazított együttható a bevont változók rögzítésén alapuló összehasonlítás.
+
+Nem következik, hogy a $1{,}20$ oksági hatás: elhagyott változók, mérési hiba, fordított okság továbbra is lehetséges. A kontrollváltozó szerepét (zavaró, közvetítő) elméletileg kell eldönteni.
+
+## K28 · Becslés, maradék, $R^2$
+
+*SZF · OLS*
+
+$\hat y=40+2x$. A $x=6$ értékű megfigyelés tényleges $y$-ja $60$. A modell $SSE=100$, $SST=400$.
+
+a) Becsült érték és maradék.  
+b) $R^2$.  
+c) Miért veszélyes $x=50$-re becsülni, ha az adatok $x\in[2;20]$?
+
+. . .
+
+**Megoldás.** a) $\hat y=40+2\cdot6=52$; $e=60-52=8$.
+
+b) $R^2=1-100/400=0{,}75$.
+
+c) Extrapoláció: a lineáris alakról nincs információ az adatokon kívül, és a becslés bizonytalansága is nő.
+
+## K29 · Diagnosztikai ábrák
+
+*ÁO · OLS-feltételek*
+
+```{r}
+#| fig-width: 11
+#| fig-height: 4.3
+set.seed(31)
+xs <- runif(120, 1, 10)
+ys <- list(A = 2 + 1.5 * xs + rnorm(120, 0, 2),
+           B = 2 + 4 * xs - .35 * xs^2 + rnorm(120, 0, 1.2),
+           C = 2 + 1.5 * xs + rnorm(120, 0, .4 * xs))
+dg <- do.call(rbind, lapply(names(ys), function(n) {
+  m <- lm(ys[[n]] ~ xs); data.frame(panel = n, fit = fitted(m), res = resid(m)) }))
+ggplot(dg, aes(fit, res)) + geom_point(alpha = .6, color = "#2166ac") +
+  geom_hline(yintercept = 0, linetype = "dashed") + geom_smooth(method = "loess", formula = y ~ x, se = FALSE, color = "#b2182b") +
+  facet_wrap(~panel, scales = "free") + labs(x = "Becsült érték", y = "Maradék")
+```
+
+Melyik panel mutat problémát, milyet, és mi a lehetséges teendő?
+
+. . .
+
+**Megoldás.** - **A:** nincs szembetűnő mintázat; a lineáris, homoszkedasztikus modell elfogadható.
+- **B:** görbült maradékmintázat: a feltételes átlag nem lineáris. Teendő: nemlineáris tag (például $x^2$), transzformáció, specifikáció felülvizsgálata.
+- **C:** tölcsérszerű szóródás: heteroszkedaszticitás. Teendő: robusztus standard hibák, transzformáció, súlyozás; az együtthatók torzítatlansága önmagában nem sérül, a klasszikus standard hibák viszont megbízhatatlanok.
+
+Függetlenséget és a hiányzó változókat ábrával nem lehet teljesen kizárni.
+
+## K30 · Interakció
+
+*SZF · OLS interakció*
+
+$$\hat y=30+2x+6D-0{,}5\,xD,$$
+
+ahol $D=1$ a levelezős, $D=0$ a nappalis hallgató.
+
+a) Mi a meredekség a két csoportban?  
+b) Mennyi a csoportkülönbség $x=8$ és $x=12$ mellett?  
+c) Miért nem értelmezhető a $6$-os együttható „a” csoportkülönbségként?
+
+. . .
+
+**Megoldás.** a) $D=0$: $\hat y=30+2x$ (meredekség $2$). $D=1$: $\hat y=36+1{,}5x$ (meredekség $1{,}5$).
+
+b) Különbség: $6-0{,}5x$. $x=8$-nál $2$; $x=12$-nél $0$.
+
+c) A $6$ a csoportkülönbség $x=0$-nál, nem mindenütt. Interakció esetén a hatás a másik változó értékétől függ.
+
+## K31 · Konfidencia- és predikciós intervallum
+
+*FV · OLS · becslés*
+
+Egy $x_0$ értéknél a becslés $\hat y_0=60$. A 95%-os konfidenciaintervallum $[57;63]$, a predikciós intervallum $[43;77]$.
+
+Melyik állítás helyes?
+
+A. Az új hallgatók 95%-ának pontszáma 57 és 63 közé esik.  
+B. A feltételes átlagra vonatkozó bizonytalanságot a CI, egy új egyén pontszámát a PI írja le.  
+C. A két intervallum egyenlő szélességű, ha $n$ elég nagy.  
+D. A PI mindig keskenyebb a CI-nél.
+
+. . .
+
+**Megoldás.** **B.** A predikciós intervallum az egyéni szóródást is tartalmazza, ezért szélesebb. Nagy $n$ mellett a CI szűkülhet, a PI az egyéni szóródás miatt nem tűnik el.
+
+# 5. Egyutas ANOVA
+
+## K32 · Módszerválasztás és hipotézisek
+
+*RV · ANOVA*
+
+Egy felmérés a képzéssel való elégedettséget (0–10) méri négy képzési formában (nappali, esti, levelező, távoktatás), független mintákkal.
+
+a) Melyik módszert használná?  
+b) Fogalmazza meg a hipotéziseket.  
+c) Miért nem jó megoldás hat páronkénti $t$-próba?
+
+. . .
+
+**Megoldás.** a) Egyutas varianciaanalízis (ANOVA): mennyiségi kimenet, egy kategorikus faktor, négy független csoport.
+
+b) $H_0:\mu_1=\mu_2=\mu_3=\mu_4$; $H_1$: legalább két populációs átlag különbözik.
+
+c) Hat próbánál nő a legalább egy elsőfajú hiba esélye: $1-0{,}95^6\approx0{,}26$.
+
+## K33 · ANOVA-tábla kitöltése
+
+*SZF · ANOVA*
+
+Három képzési forma, $N=33$:
+
+| Forrás | $SS$ | $df$ | $MS$ | $F$ |
+|:--|--:|--:|--:|--:|
+| Csoportok között | 48 | ? | ? | ? |
+| Csoporton belül | 240 | ? | ? | |
+
+a) Töltse ki a táblát.  
+b) Döntsön $\alpha=0{,}05$ szinten, ha $p=0{,}065$.  
+c) Számítsa ki $\eta^2$-et.  
+d) Mit jelent, hogy $p>0{,}05$?
+
+. . .
+
+**Megoldás.** a) $df_B=2$, $df_W=30$; $MSB=24$, $MSW=8$; $F=3$.
+
+b) $p=0{,}065>0{,}05$: nem utasítjuk el $H_0$-t.
+
+c) $\eta^2=48/(48+240)\approx0{,}17$.
+
+d) Nincs elegendő bizonyíték az átlagok különbségére az $\alpha=0{,}05$ szinten. Ez nem bizonyítja az egyenlőséget; a közepes mintabeli hatásnagyság kis mintán is előfordulhat, vagyis a vizsgálat ereje korlátozott lehet.
+
+## K34 · Ábra és szóráshomogenitás
+
+*ÁO · ANOVA-feltételek*
+
+```{r}
+#| fig-width: 10
+#| fig-height: 4.5
+set.seed(36)
+fl <- c("Nappali", "Esti", "Levelező", "Távoktatás")
+ad <- data.frame(forma = factor(rep(fl, each = 25), levels = fl))
+ad$y <- round(pmin(10, pmax(0, rnorm(100, rep(c(4.2, 5.0, 5.4, 6.9), each = 25), 2))), 1)
+ggplot(ad, aes(forma, y)) + geom_boxplot(fill = "#b3cde3", color = "#2166ac", outlier.shape = NA) +
+  geom_jitter(width = .12, alpha = .35) +
+  stat_summary(fun = mean, geom = "point", shape = 23, size = 4, fill = "#b2182b") +
+  labs(x = "Képzési forma", y = "Elégedettség (0–10)")
+```
+
+a) Mit sugall az ábra? b) Mely feltételeket ellenőrizné, hogyan?
+
+. . .
+
+**Megoldás.** a) A távoktatás átlaga a legmagasabb, a nappalié a legalacsonyabb; a csoportok jelentősen átfedők. Az ábra előzetes, formális próba kell.
+
+b) Függetlenség: a mintavétel és a terv alapján. Normalitás: reziduumok Q–Q-ábrája, hisztogram; nem a nyers kimenet. Szóráshomogenitás: csoportszórások összevetése, boxplotok szélessége, Levene vagy Brown–Forsythe próba. Fontos a csoportlétszámok kiegyensúlyozottsága.
+
+## K35 · Utólagos összehasonlítások
+
+*FV+ · ANOVA · post hoc*
+
+Az ANOVA: $F(3;\,96)=8{,}02$, $p<0{,}001$, $\eta^2=0{,}20$ ($n=25$ csoportonként).
+
+```{r}
+tk <- data.frame(
+  Páros = c("Esti – Nappali", "Levelező – Nappali", "Távoktatás – Nappali",
+            "Levelező – Esti", "Távoktatás – Esti", "Távoktatás – Levelező"),
+  Különbség = c("0,80", "1,20", "2,70", "0,40", "1,90", "1,50"),
+  `95% CI` = c("[−0,68; 2,28]", "[−0,28; 2,68]", "[1,22; 4,18]", "[−1,08; 1,88]", "[0,42; 3,38]", "[0,02; 2,98]"),
+  `Korrigált p` = c("0,494", "0,154", "< 0,001", "0,894", "0,006", "0,046"), check.names = FALSE)
+knitr::kable(tk, align = "lrrr")
+```
+
+Mely állítások igazak? (Több is lehet.)
+
+A. A távoktatás és a nappali közötti különbség szignifikáns.  
+B. A nappali és a levelező között szignifikáns különbség van.  
+C. A távoktatás és a levelező közötti különbség határesetben szignifikáns.  
+D. Minden csoportpár különbözik.
+
+. . .
+
+**Megoldás.** **A és C.**
+
+B hibás: a CI tartalmazza a nullát, $p=0{,}154$. D hibás: több páros nem szignifikáns. A korrigált $p$-értékek Tukey-eljárásból származnak, ezért a többszörös tesztelést kezelik. A $\eta^2=0{,}20$ nagy hatásnagyság, de a páronkénti különbségeket skála-egységekben is közölni kell.
+
+## K36 · Feltételek sérülése
+
+*RV · ANOVA · alternatívák*
+
+Három csoport: $n=(15,\,40,\,90)$, szórások $(8{,}0;\,4{,}5;\,2{,}5)$. A Levene-próba $p=0{,}003$.
+
+a) Mi a probléma?  
+b) Melyik eljárást választaná?  
+c) Mit használna páronkénti összehasonlításhoz?
+
+. . .
+
+**Megoldás.** a) A szórások jelentősen eltérnek, és a legnagyobb szórás a legkisebb csoportnál van: a klasszikus $F$-próba ilyenkor liberálissá válhat, vagyis a valódi elsőfajú hiba nagyobb lehet a névleges 5%-nál.
+
+b) **Welch-féle ANOVA**, amely nem feltételez egyenlő szórást. Ha a kimenet erősen ferde vagy sorrendi, Kruskal–Wallis, de az más hipotézist vizsgál.
+
+c) Welch-típusú páronkénti $t$-próbák korrekcióval (például Holm), esetleg Games–Howell; a Tukey-eljárás egyenlő szórást feltételez.
+
+## K37 · ANOVA mint regresszió
+
+*RV · ANOVA és OLS kapcsolata*
+
+Egy kategorikus tényező három szintjét dummy változókkal illesztjük OLS-modellben, referenciaként a nappali formát.
+
+a) Mit jelent a konstans?  
+b) Mit jelent egy dummy együtthatója?  
+c) Mi a kapcsolat az ANOVA $F$-értéke és a regresszió összmodell $F$-értéke között?
+
+. . .
+
+**Megoldás.** a) A referenciacsoport (nappali) becsült átlaga.
+
+b) Az adott csoport és a referencia átlagának különbsége.
+
+c) Azonos: az egyutas ANOVA $F$-próbája megegyezik a dummy-modell összmodell-próbájával ($H_0$: minden dummy együtthatója nulla), és $\eta^2$ egyenlő $R^2$-tel.
+
+# 6. Integratív feladatok
+
+## K39 · Állítások kritikai értékelése
+
+*KÉ · értelmezés*
+
+Mi a hiba a következő állításokban?
+
+1. „A $p=0{,}07$, tehát nincs kapcsolat.”  
+2. „$r=0{,}30$, tehát az egyik változó a másik varianciájának 30%-át magyarázza.”  
+3. „Az ANOVA szignifikáns, tehát minden csoport különbözik.”  
+4. „A regresszió szerint a tanulási idő növeli a pontszámot.”  
+5. „$p<0{,}001$, tehát nagyon erős a kapcsolat.”
+
+. . .
+
+**Megoldás.** 1. A nem szignifikáns eredmény nem bizonyítja a hiányt; az $\alpha$ küszöb és a teljesítmény is számít.
+2. A magyarázott variancia $r^2=0{,}09$ (9%).
+3. Az omnibusz próba csak azt mutatja, hogy nem mindegyik átlag egyenlő; páronkénti összehasonlítás kell.
+4. Megfigyeléses adatból nem következik oksági hatás; a regresszió feltételes együttjárást becsül.
+5. A $p$ nem hatásnagyság; erősséget $V$, $r$, $\eta^2$ vagy a skálán mért különbség mutat.
+
+## K40 · Mini-jelentés írása
+
+*KÉ · eredményközlés*
+
+Az ANOVA-eredmény: $F(3;\,96)=8{,}02$, $p<0{,}001$, $\eta^2=0{,}20$. A csoportátlagok: nappali $4{,}2$, esti $5{,}0$, levelező $5{,}4$, távoktatás $6{,}9$. A Tukey-táblázat szerint a távoktatás különbözik a nappalitól és az esti formától.
+
+Írjon 4–5 mondatos jelentést, amely tartalmazza a módszert, az eredményt, a hatásnagyságot, a páronkénti mintázatot és egy korlátot.
+
+. . .
+
+**Megoldás.** Minta: „Az elégedettség egyutas ANOVA szerint szignifikánsan különbözött a képzési formák szerint, $F(3;\,96)=8{,}02$, $p<0{,}001$, $\eta^2=0{,}20$. A távoktatásban volt a legmagasabb az átlag ($6{,}9$), a nappalin a legalacsonyabb ($4{,}2$). Tukey-féle összehasonlítás alapján a távoktatás átlaga szignifikánsan magasabb volt a nappali (különbség $2{,}7$) és az esti ($1{,}9$) csoportnál, a levelezőtől határesetben ($1{,}5$, $p=0{,}046$). A különbségek leírók; megfigyeléses adatokból az okság nem igazolható, és a csoportok összetétele (például munkavállalás) eltérhet.”
+
+## K41 · Összetett feladat: teljes elemzés
+
+*SZF · integratív*
+
+Egy kutatásban 300 hallgatót kérdeztek meg heti munkaóráikról, tanulásra fordított idejükről, pontszámukról és képzési formájukról.
+
+Tervezzen elemzési sort három kérdéshez:
+
+1. Összefügg-e a képzési forma (3 kategória) a munkavállalással (igen/nem)?  
+2. Összefügg-e a heti tanulási idő a pontszámmal, és hogyan változik ez a munkaórák figyelembevételekor?  
+3. Eltér-e a pontszám átlaga a három képzési formában?
+
+Minden kérdésnél: módszer, hipotézis, feltételek, ábra, az eredmény értelmezése és egy korlát.
+
+. . .
+
+**Megoldás.** 1. **$\chi^2$ függetlenségvizsgálat** ($3\times2$): $H_0$ függetlenség; feltételek: független megfigyelések, várt gyakoriság; ábra: 100%-ra kiegészített oszlop; $V$ és maradékok; korlát: asszociáció nem okság.
+2. **Szórásdiagram, Pearson-korreláció, majd OLS** ($\text{pontszám}\sim\text{tanulás}+\text{munkaóra}$): feltételek: linearitás, maradékok, kiugró esetek; az együttható változásának értelmezése; korlát: elhagyott változók.
+3. **Egyutas ANOVA** (Welch, ha a szórások eltérnek), Tukey vagy Holm-korrekció, $\eta^2$; ábra: boxplot jitterrel; korlát: nem véletlen hozzárendelés.
+
+# 8. Értékelés
+
+## Önértékelő lista
+
+Jelölje be, melyiket tudja magabiztosan:
+
+- Hipotéziseket megfogalmazni mindhárom $\chi^2$-próbához.
+- Várt gyakoriságot, $\chi^2$-et és szabadságfokot számolni.
+- Cramér-féle $V$-t, $\phi$-t és esélyhányadost értelmezni.
+- Szórásdiagramot leírni és $r$-t párosítani hozzá.
+- Eldönteni, mikor Pearson és mikor Spearman.
+- Parciális korrelációt kiszámítani és értelmezni.
+- Regressziós táblát olvasni, együtthatót, CI-t, $R^2$-t értelmezni.
+- Reziduális ábrákból feltételsérést azonosítani.
+- ANOVA-táblát kitölteni, utólagos próbát és hatásnagyságot értelmezni.
+- Állításokban felismerni az okozati és statisztikai túlértelmezést.
