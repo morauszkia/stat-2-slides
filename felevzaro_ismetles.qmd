@@ -669,28 +669,6 @@ b) Az adott csoport és a referencia átlagának különbsége.
 
 c) Azonos: az egyutas ANOVA $F$-próbája megegyezik a dummy-modell összmodell-próbájával ($H_0$: minden dummy együtthatója nulla), és $\eta^2$ egyenlő $R^2$-tel.
 
-# 6. Integratív feladatok
-
-## K39 · Állítások kritikai értékelése
-
-*KÉ · értelmezés*
-
-Mi a hiba a következő állításokban?
-
-1. „A $p=0{,}07$, tehát nincs kapcsolat.”  
-2. „$r=0{,}30$, tehát az egyik változó a másik varianciájának 30%-át magyarázza.”  
-3. „Az ANOVA szignifikáns, tehát minden csoport különbözik.”  
-4. „A regresszió szerint a tanulási idő növeli a pontszámot.”  
-5. „$p<0{,}001$, tehát nagyon erős a kapcsolat.”
-
-. . .
-
-**Megoldás.** 1. A nem szignifikáns eredmény nem bizonyítja a hiányt; az $\alpha$ küszöb és a teljesítmény is számít.
-2. A magyarázott variancia $r^2=0{,}09$ (9%).
-3. Az omnibusz próba csak azt mutatja, hogy nem mindegyik átlag egyenlő; páronkénti összehasonlítás kell.
-4. Megfigyeléses adatból nem következik oksági hatás; a regresszió feltételes együttjárást becsül.
-5. A $p$ nem hatásnagyság; erősséget $V$, $r$, $\eta^2$ vagy a skálán mért különbség mutat.
-
 ## K40 · Mini-jelentés írása
 
 *KÉ · eredményközlés*
@@ -703,39 +681,16 @@ Az ANOVA-eredmény: $F(3;\,96)=8{,}02$, $p<0{,}001$, $\eta^2=0{,}20$. A csoport�
 
 **Megoldás.** Minta: „Az elégedettség egyutas ANOVA szerint szignifikánsan különbözött a képzési formák szerint, $F(3;\,96)=8{,}02$, $p<0{,}001$, $\eta^2=0{,}20$. A távoktatásban volt a legmagasabb az átlag ($6{,}9$), a nappalin a legalacsonyabb ($4{,}2$). Tukey-féle összehasonlítás alapján a távoktatás átlaga szignifikánsan magasabb volt a nappali (különbség $2{,}7$) és az esti ($1{,}9$) csoportnál, a levelezőtől határesetben ($1{,}5$, $p=0{,}046$). A különbségek leírók; megfigyeléses adatokból az okság nem igazolható, és a csoportok összetétele (például munkavállalás) eltérhet.”
 
-## K41 · Összetett feladat: teljes elemzés
+# 6. Integratív feladatok
 
-*SZF · integratív*
+## K39 · Állítások kritikai értékelése
 
-Egy kutatásban 300 hallgatót kérdeztek meg heti munkaóráikról, tanulásra fordított idejükről, pontszámukról és képzési formájukról.
+*KÉ · értelmezés*
 
-Tervezzen elemzési sort három kérdéshez:
+Mi a hiba a következő állításokban?
 
-1. Összefügg-e a képzési forma (3 kategória) a munkavállalással (igen/nem)?  
-2. Összefügg-e a heti tanulási idő a pontszámmal, és hogyan változik ez a munkaórák figyelembevételekor?  
-3. Eltér-e a pontszám átlaga a három képzési formában?
+1. „A $p=0{,}07$, tehát nincs kapcsolat.”  
+2. „Az ANOVA szignifikáns, tehát minden csoport különbözik.”  
+3. „A regresszió szerint a tanulási idő növeli a pontszámot.”  
+4. „$p<0{,}001$, tehát nagyon erős a kapcsolat.”
 
-Minden kérdésnél: módszer, hipotézis, feltételek, ábra, az eredmény értelmezése és egy korlát.
-
-. . .
-
-**Megoldás.** 1. **$\chi^2$ függetlenségvizsgálat** ($3\times2$): $H_0$ függetlenség; feltételek: független megfigyelések, várt gyakoriság; ábra: 100%-ra kiegészített oszlop; $V$ és maradékok; korlát: asszociáció nem okság.
-2. **Szórásdiagram, Pearson-korreláció, majd OLS** ($\text{pontszám}\sim\text{tanulás}+\text{munkaóra}$): feltételek: linearitás, maradékok, kiugró esetek; az együttható változásának értelmezése; korlát: elhagyott változók.
-3. **Egyutas ANOVA** (Welch, ha a szórások eltérnek), Tukey vagy Holm-korrekció, $\eta^2$; ábra: boxplot jitterrel; korlát: nem véletlen hozzárendelés.
-
-# 8. Értékelés
-
-## Önértékelő lista
-
-Jelölje be, melyiket tudja magabiztosan:
-
-- Hipotéziseket megfogalmazni mindhárom $\chi^2$-próbához.
-- Várt gyakoriságot, $\chi^2$-et és szabadságfokot számolni.
-- Cramér-féle $V$-t, $\phi$-t és esélyhányadost értelmezni.
-- Szórásdiagramot leírni és $r$-t párosítani hozzá.
-- Eldönteni, mikor Pearson és mikor Spearman.
-- Parciális korrelációt kiszámítani és értelmezni.
-- Regressziós táblát olvasni, együtthatót, CI-t, $R^2$-t értelmezni.
-- Reziduális ábrákból feltételsérést azonosítani.
-- ANOVA-táblát kitölteni, utólagos próbát és hatásnagyságot értelmezni.
-- Állításokban felismerni az okozati és statisztikai túlértelmezést.
