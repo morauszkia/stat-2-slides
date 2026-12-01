@@ -366,44 +366,72 @@ e) Mikor jó ötlet parciális korrelációt számítani, és mikor nem az?
 
 # 4. Regresszió
 
-## K24 · Egyenes számítása összegző statisztikákból
+## K19 · Melyik lehet regresszió függő változója?
 
-*SZF · egyszerű OLS*
+- Bináris változó (pl. elmegy-e választani?)
+- Nominális mérési szintű változó (pl. felekezet)
+- Ordinális mérési szintű változó (pl. 5-fokú Likert-skála item)
+- intervallum- vagy arányskála mérési szintű változó (pl. jövedelem)
 
-Heti tanulási idő ($X$) és pontszám ($Y$): $\bar x=12$, $\bar y=50$, $s_x=5$, $s_y=15$, $r=0{,}6$.
+## K20 · Melyik lehet regresszió független változója?
 
-a) Számítsa ki $b_1$-et és $b_0$-t.  
-b) Becsülje a pontszámot $x=15$ óránál.  
-c) Mennyi $R^2$?
+- Bináris változó (pl. elmegy-e választani?)
+- Nominális mérési szintű változó (pl. felekezet)
+- Ordinális mérési szintű változó (pl. 5-fokú Likert-skála item)
+- intervallum- vagy arányskála mérési szintű változó (pl. jövedelem)
 
-. . .
+## K21 · Képlet értelmezése
 
-**Megoldás.** a) $b_1=r\dfrac{s_y}{s_x}=0{,}6\cdot\dfrac{15}{5}=1{,}8$; $b_0=\bar y-b_1\bar x=50-1{,}8\cdot12=28{,}4$.
+$$
+Y_i = \beta_0+\beta_iX_i+\epsilon_i \\
+\hat Y_i = b_0 + b_1X_i
+$$
 
-b) $\hat y=28{,}4+1{,}8\cdot15=55{,}4$.
+- Mi a különbség a $\beta$ és $b$ értékek között?
+- Milyen mértani alakzatot ír le a második képlet?
+- Mi a különbség $Y_i$ és $\hat Y_i$ között?
+- Mit jelent $\beta_0 / b_0$ és mit $\beta_1 / b_1$?
+- Mit jelent $\epsilon_i$?
 
-c) $R^2=r^2=0{,}36$: a pontszám mintabeli varianciájának 36%-át írja le a lineáris modell.
+## K22 · Modell értelmezése
 
-## K25 · A meredekség értelmezése
+A tanulásra fordított idő (óra) és a vizsgapontszám összefüggését az alábbi egyenlettel modellezzük:
 
-*FV · OLS*
+$$
+\hat P_i = 13{,}5 + 2{,}3T_i
+$$
 
-$\widehat{\text{pontszám}}=28{,}4+1{,}8\cdot\text{tanulási óra}$.
+- Mit jelentenek a modell paraméterei?
+- Hogyan változnának a paraméterek, ha a felkészülési időt percben mérnénk?
+- A mintában szereplő személyek felkészülésre fordított ideje 2 és 10 óra között változott. Mi ennek a jelentősége?
+- Mennyi pontra számíthatott valaki, aki 4 órát készült?
+- Egyik válaszadónk 4 órát készült és 20 pontot szerzett. Mennyi a rá vonatkozó reziduális ($e_i$)?
+
+## K23 · A meredekség értelmezése
+
+A tanulásra fordított idő (óra) és a vizsgapontszám összefüggését az alábbi egyenlettel modellezzük:
+
+$$
+\hat P_i = 13{,}5 + 2{,}3T_i
+$$
 
 Melyik állítás **helyes**?
 
-A. Minden további tanulási óra pontosan 1,8 ponttal növeli minden hallgató pontszámát.  
-B. Egy további heti órához átlagosan 1,8 ponttal magasabb becsült pontszám tartozik.  
-C. A 28,4 pontszám mindig értelmes becslés a nem tanulók számára.  
-D. A tanulás okozza az eredményt, mert a modell lineáris.
+A. Minden további tanulási óra pontosan 2,3 ponttal növeli minden hallgató pontszámát.  
+B. Egy további heti órához átlagosan 2,3 ponttal magasabb becsült pontszám tartozik.  
+C. A 13,5 pontszám mindig értelmes becslés a nem tanulók számára.  
+D. A több tanulás hatására a pontszám nő?
 
-. . .
+## K24 · Modellilleszkedés
 
-**Megoldás.** **B.** A meredekség a feltételes átlag becsült változása egy $X$-egységre. Egyéni eredményekről és okságról nem mond ilyet. A konstans a $0$ órához tartozó becslés; ha $0$ nincs az adatok tartományában, extrapoláció.
+Az előbbi modellre számított illeszkedés $R^2=0,326$
 
-## K26 · Regressziós táblázat olvasása
+- Hogyan kaptuk ezt az értéket?
+- Milyen értékek között mozoghat?
+- Mit jelent a kapott érték?
+- Hogyan viszonyul egymáshoz $R^2$ és $R_{adj}^2$? Miért?
 
-*ÁO · többszörös OLS*
+## K25 · Regressziós táblázat olvasása
 
 Vizsgapontszám előrejelzése ($N=80$).
 
@@ -425,19 +453,9 @@ b) Mely prediktorok szignifikánsak $\alpha=0{,}05$ szinten?
 c) Mit jelent a „Nő” együtthatója?  
 d) Mit jelent $R^2=0{,}48$?
 
-. . .
+## K27 · Regresszió feltételei
 
-**Megoldás.** a) A korábbi pontszámot és a nemet rögzítve egy további heti tanulási órához átlagosan $1{,}20$ ponttal magasabb becsült pontszám tartozik (95% CI: $0{,}50$–$1{,}90$).
-
-b) A tanulási óra, a korábbi pontszám és a konstans; a nő együtthatója ($p=0{,}084$) nem, a CI tartalmazza a nullát.
-
-c) Azonos tanulási idő és korábbi pontszám mellett a nők becsült átlaga $2{,}8$ ponttal magasabb a férfiakénál, de bizonytalan (CI: $-0{,}39$–$5{,}99$).
-
-d) A modell a pontszám mintabeli varianciájának 48%-át írja le; nem jelent okságot vagy mintán kívüli pontosságot.
-
-## K27 · Kontrollváltozó hatása az együtthatóra
-
-*RV · többszörös regresszió*
+## K26 · Kontrollváltozó hatása az együtthatóra
 
 A tanulási óra **egyváltozós** modellben: $B=1{,}90$ (SE $=0{,}40$). A korábbi pontszám és a nem bevonása után: $B=1{,}20$ (SE $=0{,}35$).
 
